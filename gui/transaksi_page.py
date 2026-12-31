@@ -11,8 +11,67 @@ class TransaksiPage:
         self.id_terpilih = None
         self.status_terpilih = None
 
-        self.frame = ttk.Frame(parent, padding=15)
-        self.frame.pack(fill="both", expand=True)
+        # Container utama
+        self.container = ttk.Frame(parent)
+        self.container.pack(fill="both", expand=True)
+
+        # Canvas dan scrollbar halaman
+        self.canvas = tk.Canvas(
+            self.container,
+            highlightthickness=0,
+        )
+        self.scrollbar_halaman = ttk.Scrollbar(
+            self.container,
+            orient="vertical",
+            command=self.canvas.yview,
+        )
+
+        self.canvas.configure(
+            yscrollcommand=self.scrollbar_halaman.set
+        )
+
+        self.scrollbar_halaman.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+
+        # Frame yang berisi seluruh komponen halaman
+        self.frame = ttk.Frame(self.canvas, padding=15)
+
+        self.window_frame = self.canvas.create_window(
+            (0, 0),
+            window=self.frame,
+            anchor="nw",
+        )
+
+        self.frame.bind(
+            "<Configure>",
+            self.perbarui_area_scroll,
+        )
+
+        self.canvas.bind(
+            "<Configure>",
+            self.atur_lebar_frame,
+        )
+
+        # Scroll mouse menggunakan roda mouse
+        self.canvas.bind_all(
+            "<MouseWheel>",
+            self.scroll_mouse,
+        )
+
+        self.canvas.bind_all(
+            "<Button-4>",
+            self.scroll_mouse_linux,
+        )
+
+        self.canvas.bind_all(
+            "<Button-5>",
+            self.scroll_mouse_linux,
+        )
+
+        self.container.bind(
+            "<Destroy>",
+            self.hapus_binding_scroll,
+        )
 
         self.buat_judul()
         self.buat_form_pendaftaran()
@@ -20,6 +79,62 @@ class TransaksiPage:
         self.buat_form_tindakan()
         self.buat_detail_transaksi()
         self.muat_data()
+
+    def perbarui_area_scroll(self, event=None):
+        self.canvas.configure(
+            scrollregion=self.canvas.bbox("all")
+        )
+
+    def atur_lebar_frame(self, event):
+        self.canvas.itemconfigure(
+            self.window_frame,
+            width=event.width,
+        )
+
+    def scroll_mouse(self, event):
+        try:
+            x = self.canvas.winfo_pointerx()
+            y = self.canvas.winfo_pointery()
+
+            kiri = self.canvas.winfo_rootx()
+            atas = self.canvas.winfo_rooty()
+            kanan = kiri + self.canvas.winfo_width()
+            bawah = atas + self.canvas.winfo_height()
+
+            if kiri <= x <= kanan and atas <= y <= bawah:
+                self.canvas.yview_scroll(
+                    int(-1 * (event.delta / 120)),
+                    "units",
+                )
+        except tk.TclError:
+            pass
+
+    def scroll_mouse_linux(self, event):
+        try:
+            x = self.canvas.winfo_pointerx()
+            y = self.canvas.winfo_pointery()
+
+            kiri = self.canvas.winfo_rootx()
+            atas = self.canvas.winfo_rooty()
+            kanan = kiri + self.canvas.winfo_width()
+            bawah = atas + self.canvas.winfo_height()
+
+            if kiri <= x <= kanan and atas <= y <= bawah:
+                if event.num == 4:
+                    self.canvas.yview_scroll(-1, "units")
+                elif event.num == 5:
+                    self.canvas.yview_scroll(1, "units")
+        except tk.TclError:
+            pass
+
+    def hapus_binding_scroll(self, event):
+        if event.widget == self.container:
+            try:
+                self.canvas.unbind_all("<MouseWheel>")
+                self.canvas.unbind_all("<Button-4>")
+                self.canvas.unbind_all("<Button-5>")
+            except tk.TclError:
+                pass
 
     def buat_judul(self):
         ttk.Label(
@@ -50,11 +165,24 @@ class TransaksiPage:
 
         for index, (label, widget) in enumerate(fields):
             kolom = index * 2
-            ttk.Label(form, text=label).grid(
-                row=0, column=kolom, sticky="w", padx=5, pady=5
+
+            ttk.Label(
+                form,
+                text=label,
+            ).grid(
+                row=0,
+                column=kolom,
+                sticky="w",
+                padx=5,
+                pady=5,
             )
+
             widget.grid(
-                row=1, column=kolom, sticky="ew", padx=5, pady=5
+                row=1,
+                column=kolom,
+                sticky="ew",
+                padx=5,
+                pady=5,
             )
 
         ttk.Button(
@@ -102,16 +230,28 @@ class TransaksiPage:
 
         for key, (label, lebar) in judul.items():
             self.tabel.heading(key, text=label)
-            self.tabel.column(key, width=lebar, minwidth=45)
+            self.tabel.column(
+                key,
+                width=lebar,
+                minwidth=45,
+            )
 
         scrollbar = ttk.Scrollbar(
             area,
             orient="vertical",
             command=self.tabel.yview,
         )
-        self.tabel.configure(yscrollcommand=scrollbar.set)
 
-        self.tabel.pack(side="left", fill="both", expand=True)
+        self.tabel.configure(
+            yscrollcommand=scrollbar.set
+        )
+
+        self.tabel.pack(
+            side="left",
+            fill="both",
+            expand=True,
+        )
+
         scrollbar.pack(side="right", fill="y")
 
         self.tabel.bind(
@@ -133,26 +273,61 @@ class TransaksiPage:
         )
         area.pack(fill="x")
 
-        self.input_pemeriksaan = ttk.Entry(area, width=45)
-        self.input_pengerjaan = ttk.Entry(area, width=45)
-
-        ttk.Label(area, text="Hasil Pemeriksaan").grid(
-            row=0, column=0, sticky="w", padx=5, pady=5
+        self.input_pemeriksaan = ttk.Entry(
+            area,
+            width=45,
         )
+
+        self.input_pengerjaan = ttk.Entry(
+            area,
+            width=45,
+        )
+
+        ttk.Label(
+            area,
+            text="Hasil Pemeriksaan",
+        ).grid(
+            row=0,
+            column=0,
+            sticky="w",
+            padx=5,
+            pady=5,
+        )
+
         self.input_pemeriksaan.grid(
-            row=0, column=1, sticky="ew", padx=5, pady=5
+            row=0,
+            column=1,
+            sticky="ew",
+            padx=5,
+            pady=5,
         )
 
-        ttk.Label(area, text="Hasil Pengerjaan").grid(
-            row=1, column=0, sticky="w", padx=5, pady=5
+        ttk.Label(
+            area,
+            text="Hasil Pengerjaan",
+        ).grid(
+            row=1,
+            column=0,
+            sticky="w",
+            padx=5,
+            pady=5,
         )
+
         self.input_pengerjaan.grid(
-            row=1, column=1, sticky="ew", padx=5, pady=5
+            row=1,
+            column=1,
+            sticky="ew",
+            padx=5,
+            pady=5,
         )
 
         tombol = ttk.Frame(area)
         tombol.grid(
-            row=0, column=2, rowspan=2, padx=10, sticky="ns"
+            row=0,
+            column=2,
+            rowspan=2,
+            padx=10,
+            sticky="ns",
         )
 
         ttk.Button(
@@ -198,20 +373,50 @@ class TransaksiPage:
         form = ttk.Frame(area)
         form.pack(fill="x")
 
-        ttk.Label(form, text="ID Layanan").grid(
-            row=0, column=0, sticky="w", padx=5, pady=4
-        )
-        self.input_layanan = ttk.Entry(form, width=12)
-        self.input_layanan.grid(
-            row=0, column=1, sticky="w", padx=5, pady=4
+        ttk.Label(
+            form,
+            text="ID Layanan",
+        ).grid(
+            row=0,
+            column=0,
+            sticky="w",
+            padx=5,
+            pady=4,
         )
 
-        ttk.Label(form, text="Jumlah").grid(
-            row=0, column=2, sticky="w", padx=5, pady=4
+        self.input_layanan = ttk.Entry(
+            form,
+            width=12,
         )
-        self.input_jumlah_layanan = ttk.Entry(form, width=10)
+        self.input_layanan.grid(
+            row=0,
+            column=1,
+            sticky="w",
+            padx=5,
+            pady=4,
+        )
+
+        ttk.Label(
+            form,
+            text="Jumlah",
+        ).grid(
+            row=0,
+            column=2,
+            sticky="w",
+            padx=5,
+            pady=4,
+        )
+
+        self.input_jumlah_layanan = ttk.Entry(
+            form,
+            width=10,
+        )
         self.input_jumlah_layanan.grid(
-            row=0, column=3, sticky="w", padx=5, pady=4
+            row=0,
+            column=3,
+            sticky="w",
+            padx=5,
+            pady=4,
         )
 
         ttk.Button(
@@ -220,20 +425,50 @@ class TransaksiPage:
             command=self.tambah_layanan,
         ).grid(row=0, column=4, padx=8)
 
-        ttk.Label(form, text="ID Sparepart").grid(
-            row=1, column=0, sticky="w", padx=5, pady=4
-        )
-        self.input_sparepart = ttk.Entry(form, width=12)
-        self.input_sparepart.grid(
-            row=1, column=1, sticky="w", padx=5, pady=4
+        ttk.Label(
+            form,
+            text="ID Sparepart",
+        ).grid(
+            row=1,
+            column=0,
+            sticky="w",
+            padx=5,
+            pady=4,
         )
 
-        ttk.Label(form, text="Jumlah").grid(
-            row=1, column=2, sticky="w", padx=5, pady=4
+        self.input_sparepart = ttk.Entry(
+            form,
+            width=12,
         )
-        self.input_jumlah_sparepart = ttk.Entry(form, width=10)
+        self.input_sparepart.grid(
+            row=1,
+            column=1,
+            sticky="w",
+            padx=5,
+            pady=4,
+        )
+
+        ttk.Label(
+            form,
+            text="Jumlah",
+        ).grid(
+            row=1,
+            column=2,
+            sticky="w",
+            padx=5,
+            pady=4,
+        )
+
+        self.input_jumlah_sparepart = ttk.Entry(
+            form,
+            width=10,
+        )
         self.input_jumlah_sparepart.grid(
-            row=1, column=3, sticky="w", padx=5, pady=4
+            row=1,
+            column=3,
+            sticky="w",
+            padx=5,
+            pady=4,
         )
 
         ttk.Button(
@@ -252,6 +487,7 @@ class TransaksiPage:
             "harga_saat_transaksi",
             "subtotal",
         )
+
         self.tabel_detail = ttk.Treeview(
             tabel_area,
             columns=self.kolom_detail,
@@ -268,7 +504,10 @@ class TransaksiPage:
         }
 
         for key, (label, lebar) in judul_detail.items():
-            self.tabel_detail.heading(key, text=label)
+            self.tabel_detail.heading(
+                key,
+                text=label,
+            )
             self.tabel_detail.column(
                 key,
                 width=lebar,
@@ -280,8 +519,17 @@ class TransaksiPage:
             orient="vertical",
             command=self.tabel_detail.yview,
         )
-        self.tabel_detail.configure(yscrollcommand=scrollbar.set)
-        self.tabel_detail.pack(side="left", fill="x", expand=True)
+
+        self.tabel_detail.configure(
+            yscrollcommand=scrollbar.set
+        )
+
+        self.tabel_detail.pack(
+            side="left",
+            fill="x",
+            expand=True,
+        )
+
         scrollbar.pack(side="right", fill="y")
 
     def tambah_transaksi(self):
@@ -325,9 +573,14 @@ class TransaksiPage:
     def muat_data(self):
         try:
             self.tabel.delete(*self.tabel.get_children())
+
             self.id_terpilih = None
             self.status_terpilih = None
-            self.tabel_detail.delete(*self.tabel_detail.get_children())
+
+            self.tabel_detail.delete(
+                *self.tabel_detail.get_children()
+            )
+
             daftar = self.service.tampil_semua()
 
             for data in daftar:
@@ -358,10 +611,14 @@ class TransaksiPage:
         if not pilihan:
             return
 
-        data = self.tabel.item(pilihan[0], "values")
+        data = self.tabel.item(
+            pilihan[0],
+            "values",
+        )
 
         self.id_terpilih = int(data[0])
         self.status_terpilih = data[7]
+
         self.muat_detail()
 
     def pastikan_transaksi_dipilih(self):
@@ -392,10 +649,14 @@ class TransaksiPage:
         try:
             angka = int(nilai)
         except ValueError:
-            raise ValueError(f"{label} harus berupa bilangan bulat.")
+            raise ValueError(
+                f"{label} harus berupa bilangan bulat."
+            )
 
         if angka <= 0:
-            raise ValueError(f"{label} harus lebih dari nol.")
+            raise ValueError(
+                f"{label} harus lebih dari nol."
+            )
 
         return angka
 
@@ -408,6 +669,7 @@ class TransaksiPage:
                 self.input_layanan.get().strip(),
                 "ID Layanan",
             )
+
             jumlah = self.parse_bilangan_positif(
                 self.input_jumlah_layanan.get().strip(),
                 "Jumlah layanan",
@@ -418,16 +680,22 @@ class TransaksiPage:
                 id_layanan,
                 jumlah,
             )
+
             messagebox.showinfo(
                 "Berhasil",
                 f"Layanan berhasil ditambahkan.\nSubtotal: {subtotal}",
             )
+
             self.input_layanan.delete(0, "end")
             self.input_jumlah_layanan.delete(0, "end")
+
             self.muat_detail()
 
         except Exception as error:
-            messagebox.showerror("Gagal Menambah Layanan", str(error))
+            messagebox.showerror(
+                "Gagal Menambah Layanan",
+                str(error),
+            )
 
     def gunakan_sparepart(self):
         if not self.pastikan_dalam_pengerjaan():
@@ -438,6 +706,7 @@ class TransaksiPage:
                 self.input_sparepart.get().strip(),
                 "ID Sparepart",
             )
+
             jumlah = self.parse_bilangan_positif(
                 self.input_jumlah_sparepart.get().strip(),
                 "Jumlah sparepart",
@@ -448,24 +717,35 @@ class TransaksiPage:
                 id_sparepart,
                 jumlah,
             )
+
             messagebox.showinfo(
                 "Berhasil",
                 f"Sparepart berhasil digunakan.\nSubtotal: {subtotal}",
             )
+
             self.input_sparepart.delete(0, "end")
             self.input_jumlah_sparepart.delete(0, "end")
+
             self.muat_detail()
 
         except Exception as error:
-            messagebox.showerror("Gagal Menggunakan Sparepart", str(error))
+            messagebox.showerror(
+                "Gagal Menggunakan Sparepart",
+                str(error),
+            )
 
     def muat_detail(self):
         if self.id_terpilih is None:
             return
 
         try:
-            self.tabel_detail.delete(*self.tabel_detail.get_children())
-            detail = self.service.tampil_detail(self.id_terpilih)
+            self.tabel_detail.delete(
+                *self.tabel_detail.get_children()
+            )
+
+            detail = self.service.tampil_detail(
+                self.id_terpilih
+            )
 
             for data in detail:
                 self.tabel_detail.insert(
@@ -495,10 +775,12 @@ class TransaksiPage:
                 self.id_terpilih,
                 "Diperiksa",
             )
+
             messagebox.showinfo(
                 "Berhasil",
                 "Status transaksi diubah menjadi Diperiksa.",
             )
+
             self.muat_data()
 
         except Exception as error:
@@ -544,10 +826,12 @@ class TransaksiPage:
                 self.id_terpilih,
                 "Dalam Pengerjaan",
             )
+
             messagebox.showinfo(
                 "Berhasil",
                 "Transaksi masuk ke tahap pengerjaan.",
             )
+
             self.muat_data()
 
         except Exception as error:
@@ -571,10 +855,12 @@ class TransaksiPage:
                 self.id_terpilih,
                 hasil,
             )
+
             messagebox.showinfo(
                 "Berhasil",
                 "Hasil pengerjaan berhasil disimpan.",
             )
+
             self.input_pengerjaan.delete(0, "end")
             self.muat_data()
 
@@ -598,10 +884,12 @@ class TransaksiPage:
                 self.id_terpilih,
                 "Selesai",
             )
+
             messagebox.showinfo(
                 "Berhasil",
                 "Servis selesai. Silakan lanjutkan ke menu Pembayaran.",
             )
+
             self.muat_data()
 
         except Exception as error:

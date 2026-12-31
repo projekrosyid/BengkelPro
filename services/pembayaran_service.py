@@ -1,4 +1,3 @@
-
 from database.connection import get_connection
 from decimal import Decimal
 from models.pembayaran import Pembayaran
@@ -11,7 +10,9 @@ class PembayaranService:
         conn = get_connection()
 
         if conn is None:
-            raise ConnectionError("Tidak dapat terhubung ke database")
+            raise ConnectionError(
+                "Tidak dapat terhubung ke database."
+            )
 
         try:
             cursor = conn.cursor()
@@ -25,40 +26,54 @@ class PembayaranService:
             transaksi = cursor.fetchone()
 
             if transaksi is None:
-                raise ValueError("Transaksi tidak ditemukan")
+                raise ValueError("Transaksi tidak ditemukan.")
 
-            if transaksi[0] != "Selesai":
+            status = transaksi[0]
+
+            if status == "Lunas":
                 raise ValueError(
-                    "Tagihan hanya dapat dihitung setelah servis selesai."
+                    "Transaksi ini sudah lunas."
+                )
+
+            if status != "Selesai":
+                raise ValueError(
+                    "Tagihan hanya dapat dihitung "
+                    "setelah servis selesai."
                 )
 
             cursor.execute("""
                 SELECT
                     COALESCE(
-                        (SELECT SUM(subtotal)
-                         FROM detail_layanan
-                         WHERE id_transaksi = %s),
-                        0
+                        (
+                            SELECT SUM(subtotal)
+                            FROM detail_layanan
+                            WHERE id_transaksi = %s
+                        ), 0
                     ),
                     COALESCE(
-                        (SELECT SUM(subtotal)
-                         FROM detail_sparepart
-                         WHERE id_transaksi = %s),
-                        0
+                        (
+                            SELECT SUM(subtotal)
+                            FROM detail_sparepart
+                            WHERE id_transaksi = %s
+                        ), 0
                     )
             """, (id_transaksi, id_transaksi))
 
-            biaya_layanan, biaya_sparepart = cursor.fetchone()
+            hasil = cursor.fetchone()
 
-            biaya_layanan = Decimal(str(biaya_layanan))
-            biaya_sparepart = Decimal(str(biaya_sparepart))
+            biaya_layanan = Decimal(str(hasil[0]))
+            biaya_sparepart = Decimal(str(hasil[1]))
+            total_tagihan = biaya_layanan + biaya_sparepart
 
-            total = biaya_layanan + biaya_sparepart
+            if total_tagihan <= 0:
+                raise ValueError(
+                    "Transaksi belum memiliki detail tagihan."
+                )
 
             return {
                 "biaya_layanan": biaya_layanan,
                 "biaya_sparepart": biaya_sparepart,
-                "total_tagihan": total
+                "total_tagihan": total_tagihan
             }
 
         finally:
@@ -69,17 +84,21 @@ class PembayaranService:
         nominal_bayar = Decimal(str(nominal_bayar))
 
         if nominal_bayar <= 0:
-            raise ValueError("Nominal pembayaran harus lebih dari nol")
+            raise ValueError(
+                "Nominal pembayaran harus lebih dari nol."
+            )
 
         conn = get_connection()
 
         if conn is None:
-            raise ConnectionError("Tidak dapat terhubung ke database")
+            raise ConnectionError(
+                "Tidak dapat terhubung ke database."
+            )
 
         try:
             cursor = conn.cursor()
 
-            # Mengunci transaksi agar tidak dibayar bersamaan.
+            # Mengunci transaksi selama proses pembayaran.
             cursor.execute("""
                 SELECT status
                 FROM transaksi_servis
@@ -90,15 +109,15 @@ class PembayaranService:
             transaksi = cursor.fetchone()
 
             if transaksi is None:
-                raise ValueError("Transaksi tidak ditemukan")
+                raise ValueError("Transaksi tidak ditemukan.")
 
             if transaksi[0] != "Selesai":
                 raise ValueError(
-                    "Pembayaran hanya dapat dilakukan "
-                    "setelah servis selesai"
+                    "Transaksi harus berstatus Selesai "
+                    "dan belum Lunas."
                 )
 
-            # Memastikan transaksi belum pernah dibayar.
+            # Periksa pembayaran sebelumnya.
             cursor.execute("""
                 SELECT id_pembayaran
                 FROM pembayaran
@@ -106,39 +125,48 @@ class PembayaranService:
             """, (id_transaksi,))
 
             if cursor.fetchone() is not None:
-                raise ValueError("Transaksi sudah memiliki pembayaran")
+                raise ValueError(
+                    "Transaksi ini sudah memiliki pembayaran."
+                )
 
-            # Menghitung tagihan langsung dari database.
+            # Hitung ulang tagihan langsung dari database.
             cursor.execute("""
                 SELECT
                     COALESCE(
-                        (SELECT SUM(subtotal)
-                         FROM detail_layanan
-                         WHERE id_transaksi = %s),
-                        0
+                        (
+                            SELECT SUM(subtotal)
+                            FROM detail_layanan
+                            WHERE id_transaksi = %s
+                        ), 0
                     )
                     +
                     COALESCE(
-                        (SELECT SUM(subtotal)
-                         FROM detail_sparepart
-                         WHERE id_transaksi = %s),
-                        0
+                        (
+                            SELECT SUM(subtotal)
+                            FROM detail_sparepart
+                            WHERE id_transaksi = %s
+                        ), 0
                     )
             """, (id_transaksi, id_transaksi))
 
-            total_tagihan = Decimal(str(cursor.fetchone()[0]))
+            total_tagihan = Decimal(
+                str(cursor.fetchone()[0])
+            )
 
             if total_tagihan <= 0:
-                raise ValueError("Transaksi belum memiliki tagihan")
+                raise ValueError(
+                    "Transaksi belum memiliki tagihan."
+                )
 
             if nominal_bayar < total_tagihan:
                 raise ValueError(
-                    "Nominal pembayaran kurang dari total tagihan"
+                    "Nominal pembayaran kurang dari "
+                    "total tagihan."
                 )
 
             kembalian = nominal_bayar - total_tagihan
 
-            # Menyimpan pembayaran.
+            # Simpan pembayaran.
             cursor.execute("""
                 INSERT INTO pembayaran (
                     id_transaksi,
@@ -148,10 +176,11 @@ class PembayaranService:
                     status,
                     tanggal_bayar
                 )
-                VALUES (%s, %s, %s, %s, 'Lunas', CURRENT_TIMESTAMP)
-                RETURNING
-                    id_pembayaran,
-                    tanggal_bayar
+                VALUES (
+                    %s, %s, %s, %s,
+                    'Lunas', CURRENT_TIMESTAMP
+                )
+                RETURNING id_pembayaran, tanggal_bayar
             """, (
                 id_transaksi,
                 total_tagihan,
@@ -159,25 +188,34 @@ class PembayaranService:
                 kembalian
             ))
 
-            id_pembayaran, tanggal_bayar = cursor.fetchone()
+            hasil = cursor.fetchone()
 
-            # Mengubah status transaksi setelah pembayaran berhasil.
+            id_pembayaran = hasil[0]
+            tanggal_bayar = hasil[1]
+
+            # Ubah status transaksi.
             cursor.execute("""
                 UPDATE transaksi_servis
                 SET status = 'Lunas'
                 WHERE id_transaksi = %s
+                  AND status = 'Selesai'
             """, (id_transaksi,))
+
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    "Status transaksi gagal diperbarui."
+                )
 
             conn.commit()
 
             return Pembayaran(
-                id_pembayaran,
-                id_transaksi,
-                total_tagihan,
-                nominal_bayar,
-                kembalian,
-                "Lunas",
-                tanggal_bayar
+                id_pembayaran=id_pembayaran,
+                id_transaksi=id_transaksi,
+                total_tagihan=total_tagihan,
+                nominal_bayar=nominal_bayar,
+                kembalian=kembalian,
+                status="Lunas",
+                tanggal_bayar=tanggal_bayar
             )
 
         except Exception:
@@ -192,7 +230,9 @@ class PembayaranService:
         conn = get_connection()
 
         if conn is None:
-            raise ConnectionError("Tidak dapat terhubung ke database")
+            raise ConnectionError(
+                "Tidak dapat terhubung ke database."
+            )
 
         try:
             cursor = conn.cursor()
@@ -208,17 +248,22 @@ class PembayaranService:
                     p.status,
                     p.tanggal_bayar
                 FROM pembayaran p
-                JOIN transaksi_servis t
+                INNER JOIN transaksi_servis t
                     ON p.id_transaksi = t.id_transaksi
                 ORDER BY p.tanggal_bayar DESC
             """)
 
-            kolom = [desc[0] for desc in cursor.description]
+            kolom = [
+                deskripsi[0]
+                for deskripsi in cursor.description
+            ]
 
-            return [
+            hasil = [
                 dict(zip(kolom, baris))
                 for baris in cursor.fetchall()
             ]
+
+            return hasil
 
         finally:
             conn.close()
