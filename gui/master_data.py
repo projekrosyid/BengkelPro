@@ -109,7 +109,12 @@ KONFIGURASI = {
                 "jenis",
                 "Jenis Layanan",
                 "choice",
-                ["ServisRingan", "TuneUp", "ServisBesar"],
+                [
+                    "ServisRingan",
+                    "TuneUp",
+                    "ServisBesar",
+                    "PemeriksaanSaja",
+                ],
             ),
             ("biaya_dasar", "Biaya Dasar", "decimal", None),
             ("deskripsi", "Deskripsi", "text", None),

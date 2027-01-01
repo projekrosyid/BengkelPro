@@ -42,6 +42,21 @@ class PembayaranService:
                 )
 
             cursor.execute("""
+                SELECT 1
+                FROM detail_layanan dl
+                JOIN layanan_servis l
+                    ON l.id_layanan = dl.id_layanan
+                WHERE dl.id_transaksi = %s
+                  AND l.jenis = 'PemeriksaanSaja'
+                LIMIT 1
+            """, (id_transaksi,))
+
+            if cursor.fetchone() is not None:
+                raise ValueError(
+                    "Layanan Pemeriksaan Saja tidak memerlukan pembayaran."
+                )
+
+            cursor.execute("""
                 SELECT
                     COALESCE(
                         (
@@ -127,6 +142,21 @@ class PembayaranService:
             if cursor.fetchone() is not None:
                 raise ValueError(
                     "Transaksi ini sudah memiliki pembayaran."
+                )
+
+            cursor.execute("""
+                SELECT 1
+                FROM detail_layanan dl
+                JOIN layanan_servis l
+                    ON l.id_layanan = dl.id_layanan
+                WHERE dl.id_transaksi = %s
+                  AND l.jenis = 'PemeriksaanSaja'
+                LIMIT 1
+            """, (id_transaksi,))
+
+            if cursor.fetchone() is not None:
+                raise ValueError(
+                    "Layanan Pemeriksaan Saja tidak memerlukan pembayaran."
                 )
 
             # Hitung ulang tagihan langsung dari database.

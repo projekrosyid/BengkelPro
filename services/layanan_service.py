@@ -2,14 +2,20 @@
 import psycopg2
 
 from database.connection import get_connection
-from models.layanan import ServisRingan, TuneUp, ServisBesar
+from models.layanan import (
+    PemeriksaanSaja,
+    ServisBesar,
+    ServisRingan,
+    TuneUp,
+)
 
 
 class LayananService:
     KELAS_LAYANAN = {
         "ServisRingan": ServisRingan,
         "TuneUp": TuneUp,
-        "ServisBesar": ServisBesar
+        "ServisBesar": ServisBesar,
+        "PemeriksaanSaja": PemeriksaanSaja,
     }
 
     @staticmethod
@@ -39,6 +45,11 @@ class LayananService:
 
         if biaya_dasar < 0:
             raise ValueError("Biaya tidak boleh negatif")
+
+        if jenis == "PemeriksaanSaja" and biaya_dasar != 0:
+            raise ValueError(
+                "Layanan Pemeriksaan Saja harus memiliki tarif Rp0."
+            )
 
         conn = get_connection()
         if conn is None:
@@ -120,6 +131,11 @@ class LayananService:
 
         if biaya_dasar < 0:
             raise ValueError("Biaya tidak boleh negatif")
+
+        if jenis == "PemeriksaanSaja" and biaya_dasar != 0:
+            raise ValueError(
+                "Layanan Pemeriksaan Saja harus memiliki tarif Rp0."
+            )
 
         conn = get_connection()
         if conn is None:

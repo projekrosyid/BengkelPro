@@ -59,3 +59,8 @@ class TuneUp(LayananServis):
 class ServisBesar(LayananServis):
     def hitung_biaya(self):
         return self.biaya_dasar + 75000
+
+
+class PemeriksaanSaja(LayananServis):
+    def hitung_biaya(self):
+        return self.biaya_dasar

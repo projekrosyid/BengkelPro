@@ -18,6 +18,21 @@ from services.layanan_service import LayananService
 class TransaksiService:
 
     @staticmethod
+    def _parse_id(nilai, label):
+        if isinstance(nilai, bool):
+            raise ValueError(f"{label} harus berupa bilangan bulat.")
+
+        try:
+            angka = int(nilai)
+        except (TypeError, ValueError):
+            raise ValueError(f"{label} harus berupa bilangan bulat.")
+
+        if angka <= 0:
+            raise ValueError(f"{label} harus lebih dari nol.")
+
+        return angka
+
+    @staticmethod
     def _cek_koneksi():
         conn = get_connection()
         if conn is None:
@@ -55,10 +70,50 @@ class TransaksiService:
         if not keluhan or not keluhan.strip():
             raise ValueError("Keluhan tidak boleh kosong")
 
+        id_pelanggan = TransaksiService._parse_id(
+            id_pelanggan, "ID Pelanggan"
+        )
+        id_motor = TransaksiService._parse_id(id_motor, "ID Motor")
+
+        if id_mekanik is not None:
+            id_mekanik = TransaksiService._parse_id(
+                id_mekanik, "ID Mekanik"
+            )
+
         conn = TransaksiService._cek_koneksi()
 
         try:
             cursor = conn.cursor()
+
+            cursor.execute("""
+                SELECT 1
+                FROM pelanggan
+                WHERE id_pelanggan = %s
+            """, (id_pelanggan,))
+
+            if cursor.fetchone() is None:
+                raise ValueError(
+                    f"Pelanggan dengan ID {id_pelanggan} tidak ditemukan."
+                )
+
+            cursor.execute("""
+                SELECT id_pelanggan
+                FROM motor
+                WHERE id_motor = %s
+            """, (id_motor,))
+
+            motor_pelanggan = cursor.fetchone()
+
+            if motor_pelanggan is None:
+                raise ValueError(
+                    f"Motor dengan ID {id_motor} tidak ditemukan."
+                )
+
+            if motor_pelanggan[0] != id_pelanggan:
+                raise ValueError(
+                    f"Motor dengan ID {id_motor} bukan milik "
+                    f"Pelanggan dengan ID {id_pelanggan}."
+                )
 
             cursor.execute(
                 """
@@ -258,6 +313,41 @@ class TransaksiService:
             if layanan is None:
                 raise ValueError("Layanan servis tidak ditemukan")
 
+            jenis_layanan = layanan[2]
+
+            cursor.execute("""
+                SELECT l.jenis
+                FROM detail_layanan dl
+                JOIN layanan_servis l
+                    ON l.id_layanan = dl.id_layanan
+                WHERE dl.id_transaksi = %s
+            """, (id_transaksi,))
+
+            jenis_sudah_ada = [
+                baris[0] for baris in cursor.fetchall()
+            ]
+
+            cursor.execute("""
+                SELECT 1
+                FROM detail_sparepart
+                WHERE id_transaksi = %s
+                LIMIT 1
+            """, (id_transaksi,))
+
+            memiliki_sparepart = cursor.fetchone() is not None
+
+            if jenis_layanan == "PemeriksaanSaja":
+                if jenis_sudah_ada or memiliki_sparepart:
+                    raise ValueError(
+                        "Pemeriksaan Saja tidak dapat digabung dengan "
+                        "layanan berbayar atau sparepart."
+                    )
+            elif "PemeriksaanSaja" in jenis_sudah_ada:
+                raise ValueError(
+                    "Layanan berbayar tidak dapat ditambahkan setelah "
+                    "Pemeriksaan Saja."
+                )
+
             layanan_obj = LayananService._buat_objek(layanan)
             harga = layanan_obj.hitung_biaya()
 
@@ -320,6 +410,22 @@ class TransaksiService:
             if transaksi.status != "Dalam Pengerjaan":
                 raise ValueError(
                     "Sparepart hanya dapat digunakan saat pengerjaan"
+                )
+
+            cursor.execute("""
+                SELECT 1
+                FROM detail_layanan dl
+                JOIN layanan_servis l
+                    ON l.id_layanan = dl.id_layanan
+                WHERE dl.id_transaksi = %s
+                  AND l.jenis = 'PemeriksaanSaja'
+                LIMIT 1
+            """, (id_transaksi,))
+
+            if cursor.fetchone() is not None:
+                raise ValueError(
+                    "Sparepart tidak dapat ditambahkan setelah "
+                    "Pemeriksaan Saja."
                 )
 
             # Mengunci data sparepart selama proses transaksi.
@@ -410,6 +516,27 @@ class TransaksiService:
                 raise ValueError(
                     "Status Lunas hanya dapat diatur melalui pembayaran"
                 )
+
+            if status_baru == "Selesai":
+                cursor.execute("""
+                    SELECT
+                        EXISTS (
+                            SELECT 1
+                            FROM detail_layanan
+                            WHERE id_transaksi = %s
+                        )
+                        OR EXISTS (
+                            SELECT 1
+                            FROM detail_sparepart
+                            WHERE id_transaksi = %s
+                        )
+                """, (id_transaksi, id_transaksi))
+
+                if not cursor.fetchone()[0]:
+                    raise ValueError(
+                        "Transaksi tidak dapat diselesaikan tanpa "
+                        "detail layanan atau detail sparepart."
+                    )
 
             cursor.execute("""
                 UPDATE transaksi_servis

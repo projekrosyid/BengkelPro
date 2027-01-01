@@ -157,8 +157,8 @@ class TransaksiPage:
         self.input_keluhan = ttk.Entry(form, width=40)
 
         fields = (
-            ("ID Pelanggan", self.input_pelanggan),
-            ("ID Motor", self.input_motor),
+            ("ID Pelanggan (angka)", self.input_pelanggan),
+            ("ID Motor (angka)", self.input_motor),
             ("ID Mekanik (opsional)", self.input_mekanik),
             ("Keluhan", self.input_keluhan),
         )
@@ -534,13 +534,22 @@ class TransaksiPage:
 
     def tambah_transaksi(self):
         try:
-            id_pelanggan = int(self.input_pelanggan.get())
-            id_motor = int(self.input_motor.get())
+            id_pelanggan = self.parse_bilangan_positif(
+                self.input_pelanggan.get().strip(),
+                "ID Pelanggan",
+            )
+            id_motor = self.parse_bilangan_positif(
+                self.input_motor.get().strip(),
+                "ID Motor",
+            )
             id_mekanik = self.input_mekanik.get().strip() or None
             keluhan = self.input_keluhan.get().strip()
 
             if id_mekanik is not None:
-                id_mekanik = int(id_mekanik)
+                id_mekanik = self.parse_bilangan_positif(
+                    id_mekanik,
+                    "ID Mekanik",
+                )
 
             if not keluhan:
                 raise ValueError("Keluhan harus diisi.")

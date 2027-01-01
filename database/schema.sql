@@ -62,7 +62,12 @@ CREATE TABLE IF NOT EXISTS layanan_servis (
     id_layanan SERIAL PRIMARY KEY,
     nama VARCHAR(100) NOT NULL,
     jenis VARCHAR(30) NOT NULL
-        CHECK (jenis IN ('ServisRingan', 'TuneUp', 'ServisBesar')),
+        CHECK (jenis IN (
+            'ServisRingan',
+            'TuneUp',
+            'ServisBesar',
+            'PemeriksaanSaja'
+        )),
     biaya_dasar NUMERIC(12,2) NOT NULL CHECK (biaya_dasar >= 0),
     deskripsi TEXT
 );
