@@ -1,9 +1,14 @@
 import os
 
+from dotenv import load_dotenv
+
+
+load_dotenv()
+
 DB_CONFIG = {
-    "host": os.getenv("BENGKELPRO_DB_HOST", "localhost"),
-    "database": os.getenv("BENGKELPRO_DB_NAME", "bengkelpro_db"),
-    "user": os.getenv("BENGKELPRO_DB_USER", "postgres"),
-    "password": os.getenv("BENGKELPRO_DB_PASSWORD", "12345"),
-    "port": os.getenv("BENGKELPRO_DB_PORT", "5433"),
+    "host": os.getenv("DB_HOST", "localhost"),
+    "database": os.getenv("DB_NAME", "bengkelpro_db"),
+    "user": os.getenv("DB_USER", "postgres"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "port": os.getenv("DB_PORT", "5433"),
 }
